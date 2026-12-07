@@ -34,5 +34,5 @@ Bài chỉ được đăng sau khi Leader chuyển sang `5. Approved`. Mỗi khu
 - Chỉ đăng được lên **Fanpage**. Facebook không cho đăng vào trang cá nhân hay nhóm bằng API.
 - Nhắn tin riêng theo bình luận chỉ gửi được 1 tin, trong vòng 7 ngày kể từ lúc khách bình luận (quy định của Facebook).
 - Nếu app Facebook còn ở chế độ *Development* thì chỉ hoạt động với admin của app. Muốn trả lời bình luận của khách thật cần chuyển app sang *Live*, có thể phải qua App Review cho `pages_messaging`.
-- Bài đăng lỗi sẽ được đánh trạng thái `⚠️ Lỗi đăng`, lý do ghi ở cột Ghi chú. Sửa xong thì đổi lại về `5. Approved` để đăng lại.
+- Bài đăng lỗi được trả về `4. Chờ duyệt`, lý do ghi ở cột L (bắt đầu bằng "LỖI ĐĂNG TỰ ĐỘNG"). Sửa xong thì Leader chuyển lại `5. Approved` để đăng ở khung giờ tiếp theo.
 - Script không comment dạo vào bài của người khác. Việc đó vi phạm chính sách Facebook và dễ làm Fanpage bị khóa.

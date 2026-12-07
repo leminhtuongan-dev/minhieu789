@@ -20,7 +20,7 @@ const STATUS = {
   SAU_CLAUDE: '3. Chờ quay/ảnh',   // theo SOP tab Huong_Dan_Phoi_Hop
   DA_DUYET: '5.',
   DA_DANG: '6. Đã đăng',
-  LOI: '⚠️ Lỗi đăng',
+  LOI: '4. Chờ duyệt',           // đăng lỗi -> trả về Leader kiểm tra lại
 };
 
 // Tên cột trong hàng tiêu đề (script tự tìm vị trí cột theo tên).
@@ -248,7 +248,7 @@ function dangBaiDaDuyet() {
         ghiChu_(sh, i, c, `Tự động đăng ${new Date().toLocaleString('vi-VN')}`);
       } catch (e) {
         ghiO_(sh, i, c.trangThai, STATUS.LOI);
-        ghiChu_(sh, i, c, `Lỗi đăng: ${e.message}`);
+        ghiChu_(sh, i, c, `LỖI ĐĂNG TỰ ĐỘNG ${new Date().toLocaleString('vi-VN')}: ${e.message}`);
       }
       dem++;
     }
