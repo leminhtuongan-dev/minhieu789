@@ -17,7 +17,7 @@ const GRAPH = 'https://graph.facebook.com/v23.0';
 
 const STATUS = {
   CAN_CLAUDE: '2.',
-  CHO_DUYET: '4. Chờ duyệt',
+  SAU_CLAUDE: '3. Chờ quay/ảnh',   // theo SOP tab Huong_Dan_Phoi_Hop
   DA_DUYET: '5.',
   DA_DANG: '6. Đã đăng',
   LOI: '⚠️ Lỗi đăng',
@@ -25,7 +25,7 @@ const STATUS = {
 
 // Tên cột trong hàng tiêu đề (script tự tìm vị trí cột theo tên).
 const COL = {
-  ngay: 'Ngày',               // cột B — hàng tiêu đề để trống nên dùng vị trí mặc định
+  ngay: 'Ngày đăng dự kiến',
   nhom: 'Nhóm chủ đề',
   chuDe: 'Chủ đề / Ý tưởng gốc',
   kenh: 'Kênh đăng tải',
@@ -38,10 +38,13 @@ const COL = {
   ghiChu: 'Người phụ trách & Ghi chú',
 };
 
-const SHEET_KICH_BAN = 'Kịch bản trả lời';
-const SHEET_LOG = 'Log trả lời';
+const SHEET_CHINH = 'Quan_Ly_Content_Tong';
+const SHEET_PROMPT = 'Mau_Prompt_Claude';
+const SHEET_KICH_BAN = 'Kich_Ban_Tra_Loi';
+const SHEET_LOG = 'Log_Tra_Loi';
+const GIO_VANG = [[11, 30], [19, 30]];   // khung giờ vàng đăng bài theo SOP
 
-const MAX_BAI_MOI_LAN = 1;        // số bài đăng tối đa mỗi lần chạy
+const MAX_BAI_MOI_LAN = 1;        // số bài đăng tối đa mỗi khung giờ
 const MAX_TRA_LOI_MOI_LAN = 20;   // số bình luận trả lời tối đa mỗi lần chạy
 const SO_BAI_QUET = 15;           // quét bình luận trên N bài gần nhất
 
@@ -51,13 +54,13 @@ function onOpen() {
   SpreadsheetApp.getUi()
     .createMenu('🤖 Tự động FB')
     .addItem('1. Cài đặt (Page ID, Token, API key)', 'caiDat')
-    .addItem('2. Tạo sheet "Kịch bản trả lời"', 'taoSheetKichBan')
+    .addItem('2. Tạo tab Kich_Ban_Tra_Loi (nếu chưa có)', 'taoSheetKichBan')
     .addSeparator()
     .addItem('Claude viết các dòng "2. Cần Claude viết"', 'claudeVietNoiDung')
     .addItem('Đăng ngay các bài đã duyệt', 'dangBaiDaDuyet')
     .addItem('Trả lời bình luận ngay', 'traLoiBinhLuan')
     .addSeparator()
-    .addItem('Bật chạy tự động (đăng mỗi giờ, trả lời mỗi 15 phút)', 'batTuDong')
+    .addItem('Bật chạy tự động (đăng 11h30 & 19h30, trả lời mỗi 15 phút)', 'batTuDong')
     .addItem('Tắt chạy tự động', 'tatTuDong')
     .addItem('Kiểm tra kết nối Fanpage', 'kiemTraKetNoi')
     .addToUi();
@@ -82,9 +85,12 @@ function caiDat() {
 
 function batTuDong() {
   tatTuDong();
-  ScriptApp.newTrigger('dangBaiDaDuyet').timeBased().everyHours(1).create();
+  for (const [h, m] of GIO_VANG) {
+    ScriptApp.newTrigger('dangBaiDaDuyet').timeBased().atHour(h).nearMinute(m).everyDays(1)
+      .inTimezone('Asia/Ho_Chi_Minh').create();
+  }
   ScriptApp.newTrigger('traLoiBinhLuan').timeBased().everyMinutes(15).create();
-  SpreadsheetApp.getUi().alert('Đã bật: đăng bài mỗi giờ, trả lời bình luận mỗi 15 phút.');
+  SpreadsheetApp.getUi().alert('Đã bật: đăng bài lúc ~11h30 và ~19h30 hằng ngày, trả lời bình luận mỗi 15 phút.');
 }
 
 function tatTuDong() {
@@ -102,7 +108,8 @@ function kiemTraKetNoi() {
 // ===================== ĐỌC SHEET =====================
 
 function sheetChinh_() {
-  return SpreadsheetApp.getActiveSpreadsheet().getSheets()[0];
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  return ss.getSheetByName(SHEET_CHINH) || ss.getSheets()[0];
 }
 
 /** Tìm hàng tiêu đề (hàng chứa "Trạng thái xử lý") và map tên cột -> chỉ số (0-based). */
@@ -114,8 +121,7 @@ function bangDuLieu_() {
   const hdr = values[hdrIdx].map(c => String(c).trim());
   const c = {};
   for (const [k, name] of Object.entries(COL)) c[k] = hdr.indexOf(name);
-  if (c.ngay < 0) c.ngay = 1; // cột B chứa ngày nhưng tiêu đề để trống
-  for (const k of ['trangThai', 'caption', 'kenh', 'linkBai']) {
+  for (const k of ['ngay', 'trangThai', 'caption', 'kenh', 'linkBai']) {
     if (c[k] < 0) throw new Error(`Không tìm thấy cột "${COL[k]}"`);
   }
   return { sh, values, hdrIdx, c };
@@ -146,6 +152,7 @@ function claudeVietNoiDung() {
   const { anthropicKey } = cauHinh_();
   if (!anthropicKey) throw new Error('Chưa có ANTHROPIC_API_KEY trong Cài đặt.');
   const { sh, values, hdrIdx, c } = bangDuLieu_();
+  const mauPrompt = docMauPrompt_();
   let dem = 0;
   for (let i = hdrIdx + 1; i < values.length; i++) {
     const r = values[i];
@@ -153,33 +160,47 @@ function claudeVietNoiDung() {
     const chuDe = String(r[c.chuDe] || '').trim();
     if (!chuDe) continue;
 
-    const out = goiClaude_(anthropicKey, {
+    const out = goiClaude_(anthropicKey, mauPrompt, {
       nhom: r[c.nhom], chuDe, kenh: r[c.kenh], nhap: r[c.caption],
     });
     ghiO_(sh, i, c.caption, out.caption);
     if (c.visual >= 0) ghiO_(sh, i, c.visual, out.visual);
     if (c.voice >= 0) ghiO_(sh, i, c.voice, out.voiceover);
-    ghiO_(sh, i, c.trangThai, STATUS.CHO_DUYET);
-    ghiChu_(sh, i, c, `Claude viết lúc ${new Date().toLocaleString('vi-VN')} — chờ duyệt`);
+    ghiO_(sh, i, c.trangThai, STATUS.SAU_CLAUDE);
+    ghiChu_(sh, i, c, `Claude viết lúc ${new Date().toLocaleString('vi-VN')}, cần hiệu đính`);
     dem++;
   }
-  toast_(`Claude đã viết ${dem} bài, chuyển sang "Chờ duyệt".`);
+  toast_(`Claude đã viết ${dem} bài, chuyển sang "${STATUS.SAU_CLAUDE}".`);
 }
 
-function goiClaude_(apiKey, d) {
+/** Lấy Prompt 2 (có biến {{Chủ_đề...}}) từ tab Mau_Prompt_Claude để đội Content tự sửa prompt trong sheet. */
+function docMauPrompt_() {
+  const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_PROMPT);
+  if (!sh) return '';
+  for (const row of sh.getDataRange().getValues()) {
+    for (const cell of row) {
+      if (/\{\{Chủ_đề/.test(String(cell))) return String(cell);
+    }
+  }
+  return '';
+}
+
+function goiClaude_(apiKey, mauPrompt, d) {
+  const yeuCau = mauPrompt
+    ? mauPrompt.replace(/\{\{Chủ_đề[^}]*\}\}/g, d.chuDe).replace(/\{\{Nhóm[^}]*\}\}/g, d.nhom)
+    : `Bạn là copywriter cho dịch vụ ỦY THÁC XUẤT NHẬP KHẨU chính ngạch tại Việt Nam.
+Viết 01 bài Facebook và 01 kịch bản video 60s cho chủ đề "${d.chuDe}" (nhóm "${d.nhom}").`;
   const prompt =
-`Bạn là copywriter cho dịch vụ ỦY THÁC XUẤT NHẬP KHẨU chính ngạch tại Việt Nam.
-Viết nội dung cho chủ đề sau, chính xác về nghiệp vụ hải quan, không bịa số liệu/văn bản pháp luật không chắc chắn.
+`${yeuCau}
 
-Nhóm chủ đề: ${d.nhom}
-Chủ đề: ${d.chuDe}
-Kênh: ${d.kenh}
-${d.nhap ? 'Bản nháp hiện có (có thể dùng lại ý):\n' + d.nhap : ''}
+Kênh đăng: ${d.kenh}
+${d.nhap ? 'Bản nháp hiện có (có thể dùng lại ý):\n' + d.nhap + '\n' : ''}
+Chính xác về nghiệp vụ hải quan. Không bịa số hiệu văn bản pháp luật nếu không chắc chắn.
 
-Trả về DUY NHẤT một JSON hợp lệ, không markdown, dạng:
-{"caption": "caption Facebook 80-150 từ, có tiêu đề in hoa + emoji, kết bằng 👉 lời kêu gọi",
- "visual": "[0-15s] ...\\n[15-40s] ...\\n[40-60s] ...",
- "voiceover": "[Hook] ...\\n[Body] ...\\n[CTA] ..."}`;
+ĐỊNH DẠNG TRẢ VỀ: DUY NHẤT một JSON hợp lệ, không markdown, gồm 3 khóa:
+{"caption": "toàn bộ PHẦN 1 (caption Facebook kèm hashtag)",
+ "visual": "phần [VISUAL] của kịch bản, mỗi phân cảnh một dòng",
+ "voiceover": "phần [VOICEOVER], dạng [Hook] ... [Body] ... [CTA] ..."}`;
 
   const res = UrlFetchApp.fetch('https://api.anthropic.com/v1/messages', {
     method: 'post',
@@ -237,24 +258,56 @@ function dangBaiDaDuyet() {
   }
 }
 
-/** Đăng 1 bài; nếu có link Drive tới ảnh/video thì đăng kèm. Trả về link bài viết. */
+/**
+ * Đăng 1 bài. Cột J có thể là link 1 file hoặc link folder Drive (theo SOP đội Media dán link folder):
+ *   - có video  -> đăng video (lấy video đầu tiên)
+ *   - có ảnh    -> đăng 1 ảnh, hoặc album nhiều ảnh (tối đa 10)
+ *   - không có  -> đăng bài chữ
+ * Trả về link bài viết.
+ */
 function dangMotBai_(pageId, caption, driveLink) {
-  const fileId = (driveLink.match(/[-\w]{25,}/) || [])[0];
-  let res;
-  if (fileId) {
-    const file = DriveApp.getFileById(fileId);
-    const mime = file.getMimeType();
-    if (mime.startsWith('image/')) {
-      res = graph_('post', `/${pageId}/photos`, { caption, source: file.getBlob() });
-    } else if (mime.startsWith('video/')) {
-      res = graph_('post', `/${pageId}/videos`, { description: caption, source: file.getBlob() }, true);
-    }
-    // Thư mục hoặc loại file khác: bỏ qua media, chỉ đăng chữ.
+  const { anh, video } = layMedia_(driveLink);
+  let postId;
+  if (video) {
+    const res = graph_('post', `/${pageId}/videos`, { description: caption, source: video.getBlob() }, true);
+    postId = res.id;
+  } else if (anh.length === 1) {
+    const res = graph_('post', `/${pageId}/photos`, { caption, source: anh[0].getBlob() });
+    postId = res.post_id || res.id;
+  } else if (anh.length > 1) {
+    const media = anh.slice(0, 10).map(f => {
+      const r = graph_('post', `/${pageId}/photos`, { source: f.getBlob(), published: 'false' });
+      return { media_fbid: r.id };
+    });
+    const payload = { message: caption };
+    media.forEach((m, k) => { payload[`attached_media[${k}]`] = JSON.stringify(m); });
+    postId = graph_('post', `/${pageId}/feed`, payload).id;
+  } else {
+    postId = graph_('post', `/${pageId}/feed`, { message: caption }).id;
   }
-  if (!res) res = graph_('post', `/${pageId}/feed`, { message: caption });
-
-  const postId = res.post_id || res.id;
   return `https://www.facebook.com/${postId}`;
+}
+
+function layMedia_(driveLink) {
+  const out = { anh: [], video: null };
+  const id = (String(driveLink).match(/[-\w]{25,}/) || [])[0];
+  if (!id) return out;
+  let files = [];
+  const laFolder = /\/folders\//.test(driveLink) ||
+    DriveApp.getFileById(id).getMimeType() === MimeType.FOLDER;
+  if (laFolder) {
+    const it = DriveApp.getFolderById(id).getFiles();
+    while (it.hasNext()) files.push(it.next());
+    files.sort((x, y) => x.getName().localeCompare(y.getName())); // ảnh đặt tên 01, 02... để giữ thứ tự
+  } else {
+    files = [DriveApp.getFileById(id)];
+  }
+  for (const f of files) {
+    const mime = f.getMimeType();
+    if (mime.startsWith('video/') && !out.video) out.video = f;
+    else if (mime.startsWith('image/')) out.anh.push(f);
+  }
+  return out;
 }
 
 // ===================== 3. TRẢ LỜI BÌNH LUẬN TRÊN FANPAGE =====================
@@ -292,7 +345,7 @@ function traLoiBinhLuan() {
     const ss = SpreadsheetApp.getActiveSpreadsheet();
     const shKB = ss.getSheetByName(SHEET_KICH_BAN);
     const shLog = ss.getSheetByName(SHEET_LOG);
-    if (!shKB || !shLog) throw new Error('Chưa có sheet kịch bản. Chạy menu "2. Tạo sheet Kịch bản trả lời".');
+    if (!shKB || !shLog) throw new Error('Chưa có tab Kich_Ban_Tra_Loi / Log_Tra_Loi. Chạy menu "2. Tạo tab Kich_Ban_Tra_Loi".');
 
     const kichBan = shKB.getDataRange().getValues().slice(1)
       .filter(r => r[0] && String(r[3]).toUpperCase() !== 'FALSE')
