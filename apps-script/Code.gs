@@ -101,9 +101,22 @@ function tatTuDong() {
 }
 
 function kiemTraKetNoi() {
+  const ui = SpreadsheetApp.getUi();
   const { pageId } = cauHinh_();
-  const res = graph_('get', `/${pageId}`, { fields: 'name,fan_count' });
-  SpreadsheetApp.getUi().alert(`Kết nối OK: ${res.name} (${res.fan_count || 0} lượt thích)`);
+  const me = graph_('get', '/me', { fields: 'id,name' });
+  if (String(me.id) !== String(pageId)) {
+    let goiY = '';
+    try {
+      const ds = graph_('get', '/me/accounts', { fields: 'id,name' }).data || [];
+      if (ds.length) goiY = '\n\nCác Fanpage token này quản lý:\n' + ds.map(p => `- ${p.name}: ID ${p.id}`).join('\n');
+    } catch (e) { /* bỏ qua */ }
+    ui.alert('❌ SAI LOẠI TOKEN',
+      `Token đang nhập là của "${me.name}" (ID ${me.id}), không phải của Fanpage có ID ${pageId}.\n\n` +
+      'Cần nhập PAGE TOKEN: trong Graph API Explorer gọi "me/accounts", lấy "access_token" và "id" của đúng Fanpage.' + goiY,
+      ui.ButtonSet.OK);
+    return;
+  }
+  ui.alert(`✅ Kết nối OK: đúng Page token của Fanpage "${me.name}" (ID ${me.id}).`);
 }
 
 // ===================== ĐỌC SHEET =====================
