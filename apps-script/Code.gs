@@ -79,7 +79,8 @@ function caiDat() {
   };
   if (!hoi('FB_PAGE_ID', 'Facebook Page ID')) return;
   if (!hoi('FB_PAGE_TOKEN', 'Page Access Token (dài hạn)')) return;
-  hoi('ANTHROPIC_API_KEY', 'Anthropic API key (cho Claude viết bài — có thể bỏ qua)');
+  if (!hoi('ANTHROPIC_API_KEY', 'Anthropic API key (cho Claude viết bài — có thể bỏ qua)')) return;
+  hoi('EMAIL_THONG_BAO', 'Email nhận link bài sau khi đăng (nhiều email cách nhau dấu phẩy). Để trống = gửi về email chủ sheet');
   ui.alert('Đã lưu cài đặt. Bấm "Kiểm tra kết nối Fanpage" để thử.');
 }
 
@@ -246,9 +247,13 @@ function dangBaiDaDuyet() {
         ghiO_(sh, i, c.linkBai, link);
         ghiO_(sh, i, c.trangThai, STATUS.DA_DANG);
         ghiChu_(sh, i, c, `Tự động đăng ${new Date().toLocaleString('vi-VN')}`);
+        guiEmail_(`✅ Đã đăng: ${tieuDe_(caption)}`,
+          `Bài số ${r[0]} đã đăng lên Fanpage lúc ${new Date().toLocaleString('vi-VN')}.\n\nLink bài: ${link}\n\nChủ đề: ${r[c.chuDe]}\n\nSheet: ${SpreadsheetApp.getActiveSpreadsheet().getUrl()}`);
       } catch (e) {
         ghiO_(sh, i, c.trangThai, STATUS.LOI);
         ghiChu_(sh, i, c, `LỖI ĐĂNG TỰ ĐỘNG ${new Date().toLocaleString('vi-VN')}: ${e.message}`);
+        guiEmail_(`⚠️ Đăng lỗi: ${tieuDe_(caption)}`,
+          `Bài số ${r[0]} đăng không thành công, đã trả về "4. Chờ duyệt".\n\nLỗi: ${e.message}\n\nSheet: ${SpreadsheetApp.getActiveSpreadsheet().getUrl()}`);
       }
       dem++;
     }
@@ -420,6 +425,22 @@ function graph_(method, path, params, isVideo) {
   const body = JSON.parse(res.getContentText() || '{}');
   if (body.error) throw new Error(`${body.error.message} (code ${body.error.code})`);
   return body;
+}
+
+/** Gửi email thông báo; email lỗi không làm hỏng việc đăng bài. */
+function guiEmail_(tieuDe, noiDung) {
+  try {
+    const den = PropertiesService.getScriptProperties().getProperty('EMAIL_THONG_BAO') ||
+      Session.getEffectiveUser().getEmail();
+    if (den) MailApp.sendEmail(den, tieuDe, noiDung);
+  } catch (e) {
+    console.log('Không gửi được email: ' + e.message);
+  }
+}
+
+function tieuDe_(caption) {
+  const dong = String(caption).split('\n')[0].trim();
+  return dong.length > 70 ? dong.slice(0, 70) + '…' : dong;
 }
 
 function toast_(msg) {

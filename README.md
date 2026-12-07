@@ -10,7 +10,7 @@ Google Apps Script gắn vào Google Sheet "Hệ thống quản lý & điều ph
 | `5. Approved (Đã duyệt)` + Kênh có "FB"/"Facebook" + đã tới Ngày đăng dự kiến | Đăng lên Fanpage vào khung giờ vàng **11h30 / 19h30**, kèm media từ cột J (link file hoặc folder Drive: 1 video, 1 ảnh hoặc album tối đa 10 ảnh) → ghi Link bài vào cột K, chuyển `6. Đã đăng` |
 | Bình luận trên bài của Fanpage | Khớp từ khóa trong tab `Kich_Ban_Tra_Loi` → trả lời công khai + nhắn tin riêng (Messenger), ghi vào tab `Log_Tra_Loi` |
 
-Bài chỉ được đăng sau khi Leader chuyển sang `5. Approved`. Mỗi khung giờ đăng tối đa 1 bài. Muốn sửa prompt thì sửa trực tiếp ô Prompt 2 trong tab `Mau_Prompt_Claude` (giữ nguyên biến `{{Chủ_đề...}}` và `{{Nhóm...}}`). Ảnh trong folder nên đặt tên 01, 02... để giữ thứ tự album.
+Mỗi bài đăng xong (hoặc đăng lỗi), tool gửi email kèm link bài về email chủ sheet, hoặc các email nhập ở mục Cài đặt. Bài chỉ được đăng sau khi Leader chuyển sang `5. Approved`. Mỗi khung giờ đăng tối đa 1 bài. Muốn sửa prompt thì sửa trực tiếp ô Prompt 2 trong tab `Mau_Prompt_Claude` (giữ nguyên biến `{{Chủ_đề...}}` và `{{Nhóm...}}`). Ảnh trong folder nên đặt tên 01, 02... để giữ thứ tự album.
 
 ## Cài đặt (khoảng 10 phút)
 
